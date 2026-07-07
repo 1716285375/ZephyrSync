@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Auto-refresh ZephyrSync CLAUDE.md after branch checkout.
+# Install:
+#   cp examples/git-hooks/post-checkout .git/hooks/post-checkout
+#   chmod +x .git/hooks/post-checkout
+
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+if [[ -z "$repo_root" ]]; then
+  exit 0
+fi
+
+cd "$repo_root"
+
+if [[ -x "./context-switcher.sh" ]]; then
+  ./context-switcher.sh "branch checkout" >/dev/null || true
+fi

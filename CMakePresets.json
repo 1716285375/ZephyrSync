@@ -1,0 +1,125 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "base-linux",
+      "hidden": true,
+      "generator": "Ninja",
+      "cacheVariables": {
+        "ZEPHYR_BUILD_TESTS": "ON",
+        "ZEPHYR_BUILD_BENCHMARKS": "OFF",
+        "ZEPHYR_ENABLE_GNS": "OFF",
+        "ZEPHYR_ENABLE_ASAN": "OFF",
+        "ZEPHYR_ENABLE_UBSAN": "OFF"
+      }
+    },
+    {
+      "name": "linux-gcc-debug",
+      "inherits": "base-linux",
+      "displayName": "GCC Debug",
+      "binaryDir": "${sourceDir}/out/build/linux-gcc-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "linux-gcc-release",
+      "inherits": "base-linux",
+      "displayName": "GCC Release",
+      "binaryDir": "${sourceDir}/out/build/linux-gcc-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
+      "name": "linux-clang-debug",
+      "inherits": "base-linux",
+      "displayName": "Clang Debug",
+      "binaryDir": "${sourceDir}/out/build/linux-clang-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_CXX_FLAGS": "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13",
+        "CMAKE_C_FLAGS": "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13"
+      }
+    },
+    {
+      "name": "linux-asan",
+      "inherits": "linux-gcc-debug",
+      "displayName": "GCC Debug + ASan",
+      "binaryDir": "${sourceDir}/out/build/linux-asan",
+      "cacheVariables": {
+        "ZEPHYR_ENABLE_ASAN": "ON"
+      }
+    },
+    {
+      "name": "linux-ubsan",
+      "inherits": "linux-gcc-debug",
+      "displayName": "GCC Debug + UBSan",
+      "binaryDir": "${sourceDir}/out/build/linux-ubsan",
+      "cacheVariables": {
+        "ZEPHYR_ENABLE_UBSAN": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "linux-gcc-debug",
+      "configurePreset": "linux-gcc-debug"
+    },
+    {
+      "name": "linux-gcc-release",
+      "configurePreset": "linux-gcc-release"
+    },
+    {
+      "name": "linux-clang-debug",
+      "configurePreset": "linux-clang-debug"
+    },
+    {
+      "name": "linux-asan",
+      "configurePreset": "linux-asan"
+    },
+    {
+      "name": "linux-ubsan",
+      "configurePreset": "linux-ubsan"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "linux-gcc-debug",
+      "configurePreset": "linux-gcc-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "linux-gcc-release",
+      "configurePreset": "linux-gcc-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "linux-clang-debug",
+      "configurePreset": "linux-clang-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "linux-asan",
+      "configurePreset": "linux-asan",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "linux-ubsan",
+      "configurePreset": "linux-ubsan",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}
