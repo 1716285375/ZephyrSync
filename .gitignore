@@ -35,3 +35,6 @@ vcpkg_installed/
 .DS_Store
 Thumbs.db
 bot_metrics.csv
+
+# Claude local settings
+.claude/settings.local.json

@@ -19,7 +19,9 @@
       "displayName": "GCC Debug",
       "binaryDir": "${sourceDir}/out/build/linux-gcc-debug",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug"
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++"
       }
     },
     {
@@ -28,7 +30,9 @@
       "displayName": "GCC Release",
       "binaryDir": "${sourceDir}/out/build/linux-gcc-release",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++"
       }
     },
     {

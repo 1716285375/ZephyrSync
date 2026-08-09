@@ -6,13 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ZephyrSync is a **C++20 authoritative game-server state synchronization & lag compensation framework** for small-scale action/shooter games. It proves: server-authoritative tick simulation, client-side prediction/reconciliation, remote interpolation, Delta Snapshot/AOI bandwidth reduction, and lag-compensated hit detection — all backed by headless bot benchmarks.
 
-Target environment: **Linux / WSL2**, POSIX UDP, CMake + Ninja + vcpkg Manifest Mode (`x64-linux`). Unity clients connect via a C# UDP SDK (no C++ DLL).
+Target environment: **Linux / WSL2**, POSIX UDP, CMake + Ninja (`x64-linux`). GTest is fetched via CMake `FetchContent` — no system packages or vcpkg required. (A `vcpkg.json` exists for future dependency management but no preset wires it in yet.) Unity clients connect via a C# UDP SDK (no C++ DLL).
 
 ## Build & Test Commands
 
 All build commands must be run **inside WSL2** (not from Windows/Git Bash — the UNC path `\\wsl.localhost\...` breaks CMake's CMD-based link steps). Enter WSL2 first or prefix commands with `wsl -d Ubuntu-24.04 -- bash -c "..."`.
-
-GTest is fetched automatically via CMake `FetchContent` — no system packages or vcpkg required.
 
 ```bash
 # Enter WSL2 and build
@@ -46,34 +44,61 @@ cmake --preset linux-gcc-release
 cmake --build --preset linux-gcc-release
 
 # Run server
-./out/build/linux-gcc-debug/apps/zephyr_server/zephyr_server
+./out/build/linux-gcc-debug/server/zephyr_server
 ```
 
 Presets available: `linux-gcc-debug`, `linux-gcc-release`, `linux-clang-debug`, `linux-asan`, `linux-ubsan`.
 
+### Running Individual Tests
+
+Test binaries are at `out/build/<preset>/test/<domain>/zephyr_tests_<module>`. Use `--gtest_filter` to run specific test cases, or `ctest -R` to filter by binary name:
+
+```bash
+# Run a single test binary directly
+./out/build/linux-gcc-debug/test/framework/zephyr_tests_net
+
+# Run matching test cases only
+./out/build/linux-gcc-debug/test/framework/zephyr_tests_net --gtest_filter="AckTracker.*"
+
+# Filter by test binary name via ctest
+ctest --preset linux-gcc-debug --output-on-failure -R "zephyr_tests_net"
+```
+
 ## Architecture
+
+Libraries are header-only — changes to headers trigger broad rebuilds. The project follows a traditional game-server layered structure.
+
+### Layered Dependency
+
+```
+server / client / robot    (applications)
+  → framework/             (combat → aoi → replication → simulation → net → platform)
+  → protocol/binary/       (protocol — framework-independent)
+  → common/base/           (base types — no dependencies)
+```
 
 ### Module Map
 
 ```
-core/base              Fundamental types, time, sequence numbers, Result<T,E>
-core/platform/linux    Linux/WSL2 platform abstraction (minimal)
-core/transport         Non-blocking POSIX UDP, ACK tracker, RTT, connection state,
-                       reliable channel, network impairment (latency/jitter/loss)
-core/protocol          PacketHeader (22 bytes), MessageFrame, ByteReader/ByteWriter,
-                       Little Endian explicit serialization — no raw struct sendto()
-core/simulation        Fixed 60 Hz tick loop, World, entity management, input buffering,
-                       authoritative movement (simple kinematic model)
-core/replication       Per-client Snapshot history, Delta encoding with baseline,
-                       changed-mask, quantization (position int16, velocity int16),
-                       bandwidth budget (64 KB/s/client default), periodic keyframes
-core/aoi               Uniform Grid (10m cells), Enter/Stay/Leave sets, hysteresis
-                       (enter 20m, exit 24m), priority scoring for bandwidth allocation
-core/lag_compensation  Ring buffer of historical collision states (250ms window),
-                       client-tick→server-tick mapping, authoritative hit detection
-core/metrics           CSV export, tick duration tracking, per-client network stats
-sdk/csharp             Unity C# UDP SDK (ByteReader/Writer, prediction, interpolation)
-apps                   zephyr_server, zephyr_test_client, zephyr_bot
+common/base/            Fundamental types, time, sequence numbers, Result<T,E>
+framework/platform/     OS abstraction layer (POSIX/Win/macOS)
+framework/net/          Non-blocking UDP, ACK tracker, RTT, connection state,
+                        network impairment (latency/jitter/loss)
+framework/simulation/   Fixed 60 Hz tick loop, World, entity management,
+                        input buffering, authoritative movement
+framework/replication/  Per-client Snapshot history, Delta encoding with baseline,
+                        changed-mask, quantization, bandwidth budget, keyframes
+framework/aoi/          Uniform Grid (10m cells), Enter/Stay/Leave sets, hysteresis
+                        (enter 20m, exit 24m), priority scoring for bandwidth
+framework/combat/       Ring buffer of historical collision states (250ms window),
+                        client-tick→server-tick mapping, authoritative hit detection
+framework/metrics/      CSV export, tick duration tracking, per-client network stats
+protocol/binary/        PacketHeader (22 bytes), MessageFrame, ByteReader/Writer,
+                        Little Endian explicit serialization — no raw struct sendto()
+sdk/csharp/             Unity C# UDP SDK (transport, protocol codec, entity state)
+server/                 Game server executable (zephyr_server)
+client/                 Test client executable (zephyr_client)
+robot/                  Headless bot executable (zephyr_robot)
 ```
 
 ### Data Flow
@@ -137,7 +162,7 @@ M9: Boss Room Slice (extract a second demo to prove framework generality)
 
 ## Context Switching System
 
-The `scripts/context-switcher.sh` script dynamically loads relevant `context/*.md` files into the managed block below based on the current git branch and query keywords. Run it before starting a new module:
+The `scripts/context-switcher.sh` script dynamically loads relevant `docs/context/*.md` files into the managed block below based on the current git branch and query keywords. Run it before starting a new module:
 
 ```bash
 ./scripts/context-switcher.sh "implementing POSIX UDP ACK and RTT"
@@ -151,7 +176,7 @@ The `scripts/context-switcher.sh` script dynamically loads relevant `context/*.m
 
 > 由 `./context-switcher.sh` 自动生成。你可以手动编辑本文件其他区域，但不要手改本块。
 
-@./context/project-overview.md
-@./context/linux-wsl2-dev.md
+@./docs/context/project-overview.md
+@./docs/context/linux-wsl2-dev.md
 
 <!-- ZEPHYRSYNC_CONTEXT_END -->

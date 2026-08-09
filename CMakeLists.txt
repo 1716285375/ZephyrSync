@@ -18,7 +18,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 # ============================================================
-# User-facing options (also set in CMakePresets.json)
+# User-facing options
 # ============================================================
 option(ZEPHYR_BUILD_TESTS       "Build unit tests (requires GTest)"              OFF)
 option(ZEPHYR_BUILD_BENCHMARKS  "Build benchmarks (requires google-benchmark)"   OFF)
@@ -33,38 +33,32 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(ZephyrTarget)
 
 # ============================================================
-# Core library targets
+# Common (base types — no dependencies)
 # ============================================================
-add_subdirectory(core/base)
+add_subdirectory(common/base)
 
-add_subdirectory(core/platform/linux)
+# ============================================================
+# Protocol (depends on common only)
+# ============================================================
+add_subdirectory(protocol/binary)
 
-add_subdirectory(core/transport)
-
-add_subdirectory(core/protocol)
-
-add_subdirectory(core/simulation)
-
-add_subdirectory(core/replication)
-
-add_subdirectory(core/aoi)
-
-add_subdirectory(core/lag_compensation)
-
-# Future milestones:
-# add_subdirectory(core/metrics)
+# ============================================================
+# Framework (ordered by dependency chain)
+# ============================================================
+add_subdirectory(framework/platform)
+add_subdirectory(framework/net)
+add_subdirectory(framework/simulation)
+add_subdirectory(framework/replication)
+add_subdirectory(framework/aoi)
+add_subdirectory(framework/combat)
+add_subdirectory(framework/metrics)
 
 # ============================================================
 # Application targets
 # ============================================================
-add_subdirectory(apps/zephyr_server)
-
-add_subdirectory(apps/zephyr_test_client)
-
-add_subdirectory(core/metrics)
-add_subdirectory(apps/zephyr_bot)
-
-# Future:
+add_subdirectory(server)
+add_subdirectory(client)
+add_subdirectory(robot)
 
 # ============================================================
 # Tests
@@ -77,10 +71,8 @@ if(ZEPHYR_BUILD_TESTS)
         GIT_REPOSITORY https://github.com/google/googletest.git
         GIT_TAG        v1.17.0
     )
-    # Prevent gtest from installing itself, and from overriding
-    # our own C++ standard and warning flags.
     set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(googletest)
-    add_subdirectory(tests)
+    add_subdirectory(test)
 endif()
