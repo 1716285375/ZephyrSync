@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
-#include "framework/combat/history_buffer.h"
-#include "framework/combat/hit_detection.h"
-#include "framework/combat/tick_mapper.h"
+#include "framework/lag_compensation/history_buffer.h"
+#include "framework/lag_compensation/hit_detection.h"
+#include "framework/lag_compensation/tick_mapper.h"
 
 using namespace zephyr::combat;
 

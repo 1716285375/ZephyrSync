@@ -89,20 +89,20 @@ zephyr_configure_target(zephyr_tests_aoi)
 
 add_test(NAME AOI COMMAND zephyr_tests_aoi)
 
-# ---- Combat unit tests ----
-add_executable(zephyr_tests_combat
+# ---- Lag Compensation unit tests ----
+add_executable(zephyr_tests_lag_compensation
     framework/test_combat.cpp
 )
 
-target_link_libraries(zephyr_tests_combat
+target_link_libraries(zephyr_tests_lag_compensation
     PRIVATE
         GTest::gtest_main
-        zephyr_combat
+        zephyr_lag_compensation
 )
 
-zephyr_configure_target(zephyr_tests_combat)
+zephyr_configure_target(zephyr_tests_lag_compensation)
 
-add_test(NAME Combat COMMAND zephyr_tests_combat)
+add_test(NAME LagCompensation COMMAND zephyr_tests_lag_compensation)
 
 # ---- Platform / Net integration tests ----
 add_executable(zephyr_tests_platform

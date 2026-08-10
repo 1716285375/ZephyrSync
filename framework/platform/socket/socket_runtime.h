@@ -1,6 +1,6 @@
 #pragma once
 
-#include "framework/platform/socket_error.h"
+#include "framework/platform/socket/socket_error.h"
 #include "common/base/result.h"
 
 namespace zephyr::platform {

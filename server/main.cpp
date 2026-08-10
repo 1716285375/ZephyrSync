@@ -1,6 +1,6 @@
-#include "framework/platform/socket_runtime.h"
+#include "framework/platform/socket/socket_runtime.h"
 #include "framework/net/udp_socket.h"
-#include "framework/net/endpoint.h"
+#include "framework/platform/socket/endpoint.h"
 #include "framework/net/ack_tracker.h"
 #include "protocol/binary/protocol_constants.h"
 #include "protocol/binary/messages.h"
@@ -13,9 +13,9 @@
 #include "framework/aoi/uniform_grid.h"
 #include "framework/aoi/interest_manager.h"
 #include "framework/aoi/bandwidth_budget.h"
-#include "framework/combat/history_buffer.h"
-#include "framework/combat/hit_detection.h"
-#include "framework/combat/tick_mapper.h"
+#include "framework/lag_compensation/history_buffer.h"
+#include "framework/lag_compensation/hit_detection.h"
+#include "framework/lag_compensation/tick_mapper.h"
 
 #include <iostream>
 #include <cstdlib>

@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
-#include "framework/platform/socket_runtime.h"
+#include "framework/platform/socket/socket_runtime.h"
 #include "framework/net/udp_socket.h"
-#include "framework/net/endpoint.h"
+#include "framework/platform/socket/endpoint.h"
 
 #include <array>
 #include <cstring>

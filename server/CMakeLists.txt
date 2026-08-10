@@ -4,7 +4,7 @@ add_executable(zephyr_server
 
 target_link_libraries(zephyr_server
     PRIVATE
-        zephyr_combat
+        zephyr_lag_compensation
         zephyr_metrics
         zephyr_aoi
         zephyr_replication

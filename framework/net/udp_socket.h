@@ -1,8 +1,8 @@
 #pragma once
 
-#include "framework/net/endpoint.h"
-#include "framework/platform/native_socket.h"
-#include "framework/platform/socket_error.h"
+#include "framework/platform/socket/endpoint.h"
+#include "framework/platform/socket/native_socket.h"
+#include "framework/platform/socket/socket_error.h"
 #include "common/base/result.h"
 
 #include <cstddef>

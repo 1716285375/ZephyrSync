@@ -1,0 +1,3 @@
+# Examples are not built by default.
+# To build an example:
+#   cmake -DZEPHYR_BUILD_EXAMPLES=ON ...

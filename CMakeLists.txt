@@ -47,10 +47,12 @@ add_subdirectory(protocol/binary)
 # ============================================================
 add_subdirectory(framework/platform)
 add_subdirectory(framework/net)
+add_subdirectory(framework/session)
+add_subdirectory(framework/game)
 add_subdirectory(framework/simulation)
 add_subdirectory(framework/replication)
 add_subdirectory(framework/aoi)
-add_subdirectory(framework/combat)
+add_subdirectory(framework/lag_compensation)
 add_subdirectory(framework/metrics)
 
 # ============================================================
@@ -59,6 +61,7 @@ add_subdirectory(framework/metrics)
 add_subdirectory(server)
 add_subdirectory(client)
 add_subdirectory(robot)
+add_subdirectory(examples)
 
 # ============================================================
 # Tests

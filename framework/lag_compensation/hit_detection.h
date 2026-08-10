@@ -1,6 +1,6 @@
 #pragma once
 
-#include "framework/combat/history_buffer.h"
+#include "framework/lag_compensation/history_buffer.h"
 
 #include <cstdint>
 #include <cmath>

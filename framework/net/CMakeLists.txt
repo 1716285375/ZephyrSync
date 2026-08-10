@@ -16,7 +16,7 @@ target_sources(zephyr_net
 
 target_link_libraries(zephyr_net
     PUBLIC
-        zephyr_platform
+        zephyr_platform_socket
         zephyr_common
         ws2_32
 )
