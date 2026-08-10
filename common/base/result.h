@@ -6,6 +6,9 @@
 
 namespace zephyr::common {
 
+/// Empty type for Result-returning operations that have no value on success.
+struct Success {};
+
 template <typename T, typename E>
 class Result {
 public:

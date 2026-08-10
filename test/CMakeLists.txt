@@ -103,3 +103,18 @@ target_link_libraries(zephyr_tests_combat
 zephyr_configure_target(zephyr_tests_combat)
 
 add_test(NAME Combat COMMAND zephyr_tests_combat)
+
+# ---- Platform / Net integration tests ----
+add_executable(zephyr_tests_platform
+    framework/test_udp_socket.cpp
+)
+
+target_link_libraries(zephyr_tests_platform
+    PRIVATE
+        GTest::gtest_main
+        zephyr_net
+)
+
+zephyr_configure_target(zephyr_tests_platform)
+
+add_test(NAME Platform.UdpSocket COMMAND zephyr_tests_platform)

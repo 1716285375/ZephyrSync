@@ -202,9 +202,10 @@ int main(int argc, char* argv[]) {
         BotClient bot{};
         bot.impairment = net::NetworkImpairment(bot_cfg);
         bot.rng.seed(bot_cfg.seed);
-        auto err = bot.socket.create();
-        if (err.code != 0) {
-            std::cerr << "Bot " << i << ": socket create failed\n";
+        auto r = bot.socket.create();
+        if (r.is_err()) {
+            std::cerr << "Bot " << i << ": socket create failed: "
+                      << r.error().message << "\n";
             continue;
         }
         net::Endpoint local(0);
@@ -255,19 +256,17 @@ int main(int argc, char* argv[]) {
             std::vector<std::vector<std::byte>> outgoing;
             bot.impairment.drain_outgoing(outgoing);
             for (auto& pkt : outgoing) {
-                std::size_t sent = 0;
-                bot.socket.send_to(bot.server_ep,
-                    std::span<const std::byte>(pkt.data(), pkt.size()), sent);
+                [[maybe_unused]] auto sr = bot.socket.send_to(bot.server_ep,
+                    std::span<const std::byte>(pkt.data(), pkt.size()));
             }
 
             // 2. Poll real socket → feed incoming through impairment
             if (bot.socket.poll_read(0)) {
                 net::Endpoint src;
-                std::size_t received = 0;
-                auto err = bot.socket.recv_from(recv_buf, src, received);
-                if (err.code == 0 && received > 0) {
+                auto rr = bot.socket.recv_from(recv_buf, src);
+                if (rr.is_ok() && rr.value() > 0) {
                     bot.impairment.receive(std::span<const std::byte>(
-                        recv_buf.data(), received));
+                        recv_buf.data(), rr.value()));
                 }
             }
 

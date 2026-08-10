@@ -61,8 +61,7 @@ void send_connect_request(ClientState& state) {
     frame.message_type = static_cast<std::uint8_t>(protocol::MessageType::ConnectRequest);
     writer.write_frame(frame);
 
-    std::size_t sent = 0;
-    state.socket.send_to(state.server_ep, writer.data(), sent);
+    [[maybe_unused]] auto sr = state.socket.send_to(state.server_ep, writer.data());
 }
 
 void send_input(ClientState& state) {
@@ -104,8 +103,7 @@ void send_input(ClientState& state) {
     writer.write_frame(frame);
     writer.write_bytes(bw.data());
 
-    std::size_t sent = 0;
-    state.socket.send_to(state.server_ep, writer.data(), sent);
+    [[maybe_unused]] auto sr = state.socket.send_to(state.server_ep, writer.data());
 }
 
 void send_fire_command(ClientState& state) {
@@ -139,8 +137,7 @@ void send_fire_command(ClientState& state) {
     writer.write_frame(frame);
     writer.write_bytes(bw.data());
 
-    std::size_t sent = 0;
-    state.socket.send_to(state.server_ep, writer.data(), sent);
+    [[maybe_unused]] auto sr = state.socket.send_to(state.server_ep, writer.data());
 }
 
 void update_movement(ClientState& state) {
@@ -263,9 +260,10 @@ int main() {
     ClientState state;
     state.start_time = std::chrono::steady_clock::now();
 
-    auto err = state.socket.create();
-    if (err.code != 0) {
-        std::cerr << "Failed to create socket\n";
+    auto r = state.socket.create();
+    if (r.is_err()) {
+        std::cerr << "Failed to create socket: "
+                  << r.error().message << "\n";
         return EXIT_FAILURE;
     }
 
@@ -301,10 +299,9 @@ int main() {
 
         if (state.socket.poll_read(1)) {
             net::Endpoint src;
-            std::size_t received = 0;
-            err = state.socket.recv_from(recv_buf, src, received);
-            if (err.code == 0 && received > 0) {
-                process_packet(state, recv_buf, received);
+            auto rr = state.socket.recv_from(recv_buf, src);
+            if (rr.is_ok() && rr.value() > 0) {
+                process_packet(state, recv_buf, rr.value());
             }
         }
     }

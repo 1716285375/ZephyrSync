@@ -89,7 +89,7 @@ void send_packet(ServerState& state, ClientSession& session,
     writer.write_bytes(payload);
 
     std::size_t sent = 0;
-    state.socket.send_to(session.endpoint, writer.data(), sent);
+    [[maybe_unused]] auto sr = state.socket.send_to(session.endpoint, writer.data());
 }
 
 void send_connect_accept(ServerState& state, ClientSession& session) {
@@ -431,16 +431,18 @@ int main() {
     auto runtime = std::move(rt_result.value());
     ServerState state;
 
-    auto err = state.socket.create();
-    if (err.code != 0) {
-        std::cerr << "Failed to create socket\n";
+    auto r = state.socket.create();
+    if (r.is_err()) {
+        std::cerr << "Failed to create socket: "
+                  << r.error().message << "\n";
         return EXIT_FAILURE;
     }
 
     net::Endpoint bind_ep("0.0.0.0", 27020);
-    err = state.socket.bind(bind_ep);
-    if (err.code != 0) {
-        std::cerr << "Failed to bind port 27020\n";
+    r = state.socket.bind(bind_ep);
+    if (r.is_err()) {
+        std::cerr << "Failed to bind port 27020: "
+                  << r.error().message << "\n";
         return EXIT_FAILURE;
     }
 
@@ -464,10 +466,9 @@ int main() {
         // Poll for incoming packets
         if (state.socket.poll_read(kPollTimeoutMs)) {
             net::Endpoint src;
-            std::size_t bytes_received = 0;
-            err = state.socket.recv_from(recv_buffer, src, bytes_received);
-            if (err.code == 0 && bytes_received > 0) {
-                process_packet(state, src, recv_buffer, bytes_received);
+            auto rr = state.socket.recv_from(recv_buffer, src);
+            if (rr.is_ok() && rr.value() > 0) {
+                process_packet(state, src, recv_buffer, rr.value());
             }
         }
 
