@@ -43,7 +43,7 @@ Available test targets:
 | `zephyr_tests_simulation` | World, entity spawning |
 | `zephyr_tests_replication` | Snapshot encode/decode |
 | `zephyr_tests_aoi` | Uniform Grid |
-| `zephyr_tests_combat` | Lag compensation |
+| `zephyr_tests_lag_compensation` | History buffer, hit detection, tick mapping |
 
 ## Architecture
 
@@ -51,27 +51,35 @@ Available test targets:
 
 ```
 server / client / robot    (applications)
-  → framework/             (combat → aoi → replication → simulation → net → platform)
+  → framework/             (lag_compensation → aoi → replication → simulation → net → platform)
   → protocol/binary/       (protocol — framework-independent)
   → common/base/           (base types — no dependencies)
 ```
 
 ### Platform Layer (`framework/platform/`)
 
-The Windows networking foundation built from the ground up:
+| Directory | Purpose |
+|---|---|
+| `socket/` | Windows socket primitives: SocketRuntime, NativeSocket, SocketError, Endpoint |
+| `io/` | Async I/O service (IOCP/overlapped WSARecvFrom — skeleton) |
+| `io/windows/` | IocpService, OverlappedContext (placeholder) |
+
+**`socket/` types:**
 
 | Type | File | Purpose |
 |---|---|---|
-| `SocketError` | `socket_error.h` | `code` + `operation` + `message`. Static factories `from_last_error()` wraps `WSAGetLastError()`, `from_wsa_code()` wraps explicit codes. Implementation in `socket_error_win.cpp` uses `FormatMessageA`. |
-| `SocketRuntime` | `socket_runtime.h` | Move-only RAII for `WSAStartup`/`WSACleanup`. Private ctor, created via `static create() → Result<SocketRuntime, SocketError>`. |
-| `NativeSocket` | `native_socket.h` | Move-only RAII wrapper for `SOCKET`/`INVALID_SOCKET`/`closesocket`. Header-only. |
+| `SocketError` | `socket/socket_error.h` | `code` + `operation` + `message`. Static factories `from_last_error()` wraps `WSAGetLastError()`, `from_wsa_code()` wraps explicit codes. |
+| `SocketRuntime` | `socket/socket_runtime.h` | Move-only RAII for `WSAStartup`/`WSACleanup`. Created via `static create() → Result<SocketRuntime, SocketError>`. |
+| `NativeSocket` | `socket/native_socket.h` | Move-only RAII for `SOCKET`/`INVALID_SOCKET`/`closesocket`. Header-only. |
+| `Endpoint` | `socket/endpoint.h` | IP+Port. Stores `sockaddr_in` privately — callers never touch Winsock address types. Public API: `ip_str()`, `port()`, `operator==`. |
 
 ### Net Layer (`framework/net/`)
 
 | Type | File | Purpose |
 |---|---|---|
-| `Endpoint` | `endpoint.h` | IP+Port. Stores `sockaddr_in` privately — callers never touch Winsock address types. Public API: `ip_str()`, `port()`, `operator==`. |
 | `UdpSocket` | `udp_socket.h` + `udp_socket_win.cpp` | Non-blocking UDP via `NativeSocket` + Winsock2. All fallible methods return `Result<T, SocketError>`: `create()`/`bind()` → `Result<Success, SocketError>`, `send_to()`/`recv_from()` → `Result<size_t, SocketError>`. |
+| `AckTracker` | `ack_tracker.h` | Sliding window of received packet sequences with ACK bitfield. |
+| `NetworkImpairment` | `network_impairment.h` | Simulated latency, jitter, packet loss for testing. |
 
 ### Result Pattern
 
@@ -91,12 +99,17 @@ if (r.is_ok()) { size_t n = r.value(); }
 
 ```
 common/base/            Fundamental types, time, sequence numbers, Result<T,E>, Success
-framework/platform/     Windows platform layer: SocketRuntime, NativeSocket, SocketError
+framework/platform/
+  socket/               Windows socket primitives: SocketRuntime, NativeSocket, SocketError, Endpoint
+  io/                   Async I/O service (IOCP skeleton)
+    windows/            IocpService placeholder
 framework/net/          UDP (non-blocking Winsock2), ACK tracker, network impairment
+framework/session/      Session, SessionManager, NetworkShard (skeleton)
+framework/game/         GameModule, GameContext (skeleton)
 framework/simulation/   Fixed 60 Hz tick loop, World, entity management, input buffering
 framework/replication/  Per-client Snapshot history, Delta encoding with baseline
 framework/aoi/          Uniform Grid (10m cells), Enter/Stay/Leave sets, hysteresis
-framework/combat/       Ring buffer of historical states (250ms window), hit detection
+framework/lag_compensation/  Ring buffer of historical states (250ms window), hit detection
 framework/metrics/      CSV export, tick duration tracking, per-client network stats
 protocol/binary/        PacketHeader (22 bytes), MessageFrame, ByteReader/Writer,
                         explicit Little Endian serialization — no raw struct sendto()
@@ -104,6 +117,9 @@ sdk/csharp/             Unity C# UDP SDK
 server/                 Game server executable (zephyr_server)
 client/                 Test client executable (zephyr_client)
 robot/                  Headless bot executable (zephyr_robot)
+examples/
+  space_shooter/        Unity Space Shooter example (skeleton)
+  boss_room/            Boss Room slice example (skeleton)
 ```
 
 ### Data Flow
