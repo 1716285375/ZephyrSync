@@ -1,4 +1,4 @@
-#include "framework/platform/socket.h"
+#include "framework/platform/socket_runtime.h"
 #include "framework/net/udp_socket.h"
 #include "framework/net/endpoint.h"
 #include "framework/net/ack_tracker.h"
@@ -421,7 +421,14 @@ void process_packet(ServerState& state, const net::Endpoint& src,
 int main() {
     std::cout << "ZephyrSync Server v0.2.0\n";
 
-    [[maybe_unused]] platform::SocketRuntime runtime;
+    auto rt_result = platform::SocketRuntime::create();
+    if (rt_result.is_err()) {
+        const auto& err = rt_result.error();
+        std::cerr << "Failed to initialize socket runtime: "
+                  << err.message << " (code=" << err.code << ")\n";
+        return EXIT_FAILURE;
+    }
+    auto runtime = std::move(rt_result.value());
     ServerState state;
 
     auto err = state.socket.create();

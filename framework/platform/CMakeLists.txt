@@ -7,7 +7,7 @@ target_include_directories(zephyr_platform
 
 target_sources(zephyr_platform
     PRIVATE
-        socket.h
+        socket_runtime_win.cpp
 )
 
 target_link_libraries(zephyr_platform

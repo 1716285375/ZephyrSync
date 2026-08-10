@@ -1,4 +1,4 @@
-#include "framework/platform/socket.h"
+#include "framework/platform/socket_runtime.h"
 #include "framework/net/udp_socket.h"
 #include "framework/net/endpoint.h"
 #include "framework/net/network_impairment.h"
@@ -176,7 +176,14 @@ int main(int argc, char* argv[]) {
               << " Loss: " << (cfg.packet_loss * 100) << "%"
               << " Seed: " << cfg.seed << "\n";
 
-    [[maybe_unused]] platform::SocketRuntime runtime;
+    auto rt_result = platform::SocketRuntime::create();
+    if (rt_result.is_err()) {
+        const auto& err = rt_result.error();
+        std::cerr << "Failed to initialize socket runtime: "
+                  << err.message << " (code=" << err.code << ")\n";
+        return EXIT_FAILURE;
+    }
+    auto runtime = std::move(rt_result.value());
 
     std::vector<BotClient> bots;
     bots.reserve(cfg.client_count);
