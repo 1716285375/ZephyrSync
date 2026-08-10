@@ -1,7 +1,7 @@
 #pragma once
 
 #include "framework/platform/socket/endpoint.h"
-#include "framework/platform/socket/native_socket.h"
+#include "framework/platform/socket/socket_handle.h"
 #include "framework/platform/socket/socket_error.h"
 #include "common/base/result.h"
 
@@ -41,15 +41,15 @@ public:
 
     void close();
 
-    [[nodiscard]] platform::NativeSocket::Handle fd() const noexcept {
-        return socket_.get();
+    [[nodiscard]] platform::NativeSocket fd() const noexcept {
+        return handle_.get();
     }
     [[nodiscard]] bool is_valid() const noexcept {
-        return socket_.is_valid();
+        return handle_.is_valid();
     }
 
 private:
-    platform::NativeSocket socket_;
+    platform::SocketHandle handle_;
 };
 
 }  // namespace zephyr::net

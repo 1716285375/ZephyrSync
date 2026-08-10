@@ -12,6 +12,7 @@ target_sources(zephyr_platform_socket
         socket_runtime.h
         socket_runtime_win.cpp
         native_socket.h
+        socket_handle.h
         endpoint.h
 )
 

@@ -7,8 +7,8 @@ namespace zephyr::net {
 
 common::Result<common::Success, platform::SocketError>
 UdpSocket::create() {
-    SOCKET s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (s == INVALID_SOCKET) {
+    platform::NativeSocket s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == platform::kInvalidSocket) {
         return platform::SocketError::from_last_error("socket");
     }
 
@@ -19,14 +19,14 @@ UdpSocket::create() {
         return err;
     }
 
-    socket_ = platform::NativeSocket(s);
+    handle_ = platform::SocketHandle(s);
     return common::Success{};
 }
 
 common::Result<common::Success, platform::SocketError>
 UdpSocket::bind(const Endpoint& endpoint) {
     auto addr = endpoint.to_sockaddr_in();
-    if (::bind(socket_.get(), reinterpret_cast<const sockaddr*>(&addr),
+    if (::bind(handle_.get(), reinterpret_cast<const sockaddr*>(&addr),
                sizeof(addr)) == SOCKET_ERROR) {
         return platform::SocketError::from_last_error("bind");
     }
@@ -36,7 +36,7 @@ UdpSocket::bind(const Endpoint& endpoint) {
 common::Result<std::size_t, platform::SocketError>
 UdpSocket::send_to(const Endpoint& dest, std::span<const std::byte> data) {
     auto addr = dest.to_sockaddr_in();
-    int n = ::sendto(socket_.get(),
+    int n = ::sendto(handle_.get(),
                      reinterpret_cast<const char*>(data.data()),
                      static_cast<int>(data.size()), 0,
                      reinterpret_cast<const sockaddr*>(&addr),
@@ -52,7 +52,7 @@ common::Result<std::size_t, platform::SocketError>
 UdpSocket::recv_from(std::span<std::byte> buffer, Endpoint& source) {
     sockaddr_in addr{};
     int addr_len = sizeof(addr);
-    int n = ::recvfrom(socket_.get(),
+    int n = ::recvfrom(handle_.get(),
                        reinterpret_cast<char*>(buffer.data()),
                        static_cast<int>(buffer.size()), 0,
                        reinterpret_cast<sockaddr*>(&addr), &addr_len);
@@ -66,13 +66,13 @@ UdpSocket::recv_from(std::span<std::byte> buffer, Endpoint& source) {
 
 bool UdpSocket::poll_read(int timeout_ms) const {
     WSAPOLLFD pfd{};
-    pfd.fd = socket_.get();
+    pfd.fd = handle_.get();
     pfd.events = POLLIN;
     return ::WSAPoll(&pfd, 1, timeout_ms) > 0;
 }
 
 void UdpSocket::close() {
-    socket_.close();
+    handle_.close();
 }
 
 }  // namespace zephyr::net
