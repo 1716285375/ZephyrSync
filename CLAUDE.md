@@ -6,67 +6,46 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ZephyrSync is a **C++20 authoritative game-server state synchronization & lag compensation framework** for small-scale action/shooter games. It proves: server-authoritative tick simulation, client-side prediction/reconciliation, remote interpolation, Delta Snapshot/AOI bandwidth reduction, and lag-compensated hit detection — all backed by headless bot benchmarks.
 
-Target environment: **Linux / WSL2**, POSIX UDP, CMake + Ninja (`x64-linux`). GTest is fetched via CMake `FetchContent` — no system packages or vcpkg required. (A `vcpkg.json` exists for future dependency management but no preset wires it in yet.) Unity clients connect via a C# UDP SDK (no C++ DLL).
+Active branch: **`win-dev`** — Windows-first platform layer. POSIX/Linux code should not be introduced on this branch.
 
 ## Build & Test Commands
 
-All build commands must be run **inside WSL2** (not from Windows/Git Bash — the UNC path `\\wsl.localhost\...` breaks CMake's CMD-based link steps). Enter WSL2 first or prefix commands with `wsl -d Ubuntu-24.04 -- bash -c "..."`.
+Build with CMake + MSVC on Windows. No CMake presets exist for Windows yet — configure directly:
 
-```bash
-# Enter WSL2 and build
-wsl -d Ubuntu-24.04
-cd /home/jie/zz/cpp/project/ZephyrSync
+```powershell
+# Configure (from project root)
+cmake -B out/build/msvc-debug -G "Visual Studio 17 2022" -DZEPHYR_BUILD_TESTS=ON
 
-# Configure and build (GCC Debug)
-cmake --preset linux-gcc-debug
-cmake --build --preset linux-gcc-debug
+# Build
+cmake --build out/build/msvc-debug
 
-# Run tests
-ctest --preset linux-gcc-debug --output-on-failure
+# Run all tests
+ctest --test-dir out/build/msvc-debug --output-on-failure
 
-# Clang preset (may need libstdc++-13-dev first time)
-sudo apt install -y libstdc++-13-dev
-cmake --preset linux-clang-debug
-cmake --build --preset linux-clang-debug
-ctest --preset linux-clang-debug --output-on-failure
+# Run a single test binary
+out\build\msvc-debug\test\framework\Release\zephyr_tests_platform.exe
 
-# Sanitizer builds
-cmake --preset linux-asan
-cmake --build --preset linux-asan
-ctest --preset linux-asan --output-on-failure
+# Run matching tests only
+out\build\msvc-debug\test\framework\Release\zephyr_tests_platform.exe --gtest_filter="UdpSocket.*"
 
-cmake --preset linux-ubsan
-cmake --build --preset linux-ubsan
-ctest --preset linux-ubsan --output-on-failure
-
-# Release build
-cmake --preset linux-gcc-release
-cmake --build --preset linux-gcc-release
-
-# Run server
-./out/build/linux-gcc-debug/server/zephyr_server
+# Filter by test name via ctest
+ctest --test-dir out/build/msvc-debug --output-on-failure -R "Platform"
 ```
 
-Presets available: `linux-gcc-debug`, `linux-gcc-release`, `linux-clang-debug`, `linux-asan`, `linux-ubsan`.
+Available test targets:
 
-### Running Individual Tests
-
-Test binaries are at `out/build/<preset>/test/<domain>/zephyr_tests_<module>`. Use `--gtest_filter` to run specific test cases, or `ctest -R` to filter by binary name:
-
-```bash
-# Run a single test binary directly
-./out/build/linux-gcc-debug/test/framework/zephyr_tests_net
-
-# Run matching test cases only
-./out/build/linux-gcc-debug/test/framework/zephyr_tests_net --gtest_filter="AckTracker.*"
-
-# Filter by test binary name via ctest
-ctest --preset linux-gcc-debug --output-on-failure -R "zephyr_tests_net"
-```
+| Binary | Contents |
+|---|---|
+| `zephyr_tests_common` | SequenceNumber, dummy |
+| `zephyr_tests_protocol` | ByteReader/Writer |
+| `zephyr_tests_net` | AckTracker |
+| `zephyr_tests_platform` | UdpSocket integration (bind→send→recv) |
+| `zephyr_tests_simulation` | World, entity spawning |
+| `zephyr_tests_replication` | Snapshot encode/decode |
+| `zephyr_tests_aoi` | Uniform Grid |
+| `zephyr_tests_combat` | Lag compensation |
 
 ## Architecture
-
-Libraries are header-only — changes to headers trigger broad rebuilds. The project follows a traditional game-server layered structure.
 
 ### Layered Dependency
 
@@ -77,25 +56,51 @@ server / client / robot    (applications)
   → common/base/           (base types — no dependencies)
 ```
 
+### Platform Layer (`framework/platform/`)
+
+The Windows networking foundation built from the ground up:
+
+| Type | File | Purpose |
+|---|---|---|
+| `SocketError` | `socket_error.h` | `code` + `operation` + `message`. Static factories `from_last_error()` wraps `WSAGetLastError()`, `from_wsa_code()` wraps explicit codes. Implementation in `socket_error_win.cpp` uses `FormatMessageA`. |
+| `SocketRuntime` | `socket_runtime.h` | Move-only RAII for `WSAStartup`/`WSACleanup`. Private ctor, created via `static create() → Result<SocketRuntime, SocketError>`. |
+| `NativeSocket` | `native_socket.h` | Move-only RAII wrapper for `SOCKET`/`INVALID_SOCKET`/`closesocket`. Header-only. |
+
+### Net Layer (`framework/net/`)
+
+| Type | File | Purpose |
+|---|---|---|
+| `Endpoint` | `endpoint.h` | IP+Port. Stores `sockaddr_in` privately — callers never touch Winsock address types. Public API: `ip_str()`, `port()`, `operator==`. |
+| `UdpSocket` | `udp_socket.h` + `udp_socket_win.cpp` | Non-blocking UDP via `NativeSocket` + Winsock2. All fallible methods return `Result<T, SocketError>`: `create()`/`bind()` → `Result<Success, SocketError>`, `send_to()`/`recv_from()` → `Result<size_t, SocketError>`. |
+
+### Result Pattern
+
+```cpp
+// common/base/result.h — std::variant-based Result<T, E>
+// common::Success is an empty struct for void-returning operations.
+
+// Usage:
+auto r = socket.create();          // Result<Success, SocketError>
+if (r.is_err()) { /* handle r.error() */ }
+
+auto r = socket.send_to(ep, data); // Result<size_t, SocketError>
+if (r.is_ok()) { size_t n = r.value(); }
+```
+
 ### Module Map
 
 ```
-common/base/            Fundamental types, time, sequence numbers, Result<T,E>
-framework/platform/     OS abstraction layer (POSIX/Win/macOS)
-framework/net/          Non-blocking UDP, ACK tracker, RTT, connection state,
-                        network impairment (latency/jitter/loss)
-framework/simulation/   Fixed 60 Hz tick loop, World, entity management,
-                        input buffering, authoritative movement
-framework/replication/  Per-client Snapshot history, Delta encoding with baseline,
-                        changed-mask, quantization, bandwidth budget, keyframes
+common/base/            Fundamental types, time, sequence numbers, Result<T,E>, Success
+framework/platform/     Windows platform layer: SocketRuntime, NativeSocket, SocketError
+framework/net/          UDP (non-blocking Winsock2), ACK tracker, network impairment
+framework/simulation/   Fixed 60 Hz tick loop, World, entity management, input buffering
+framework/replication/  Per-client Snapshot history, Delta encoding with baseline
 framework/aoi/          Uniform Grid (10m cells), Enter/Stay/Leave sets, hysteresis
-                        (enter 20m, exit 24m), priority scoring for bandwidth
-framework/combat/       Ring buffer of historical collision states (250ms window),
-                        client-tick→server-tick mapping, authoritative hit detection
+framework/combat/       Ring buffer of historical states (250ms window), hit detection
 framework/metrics/      CSV export, tick duration tracking, per-client network stats
 protocol/binary/        PacketHeader (22 bytes), MessageFrame, ByteReader/Writer,
-                        Little Endian explicit serialization — no raw struct sendto()
-sdk/csharp/             Unity C# UDP SDK (transport, protocol codec, entity state)
+                        explicit Little Endian serialization — no raw struct sendto()
+sdk/csharp/             Unity C# UDP SDK
 server/                 Game server executable (zephyr_server)
 client/                 Test client executable (zephyr_client)
 robot/                  Headless bot executable (zephyr_robot)
@@ -120,25 +125,10 @@ Unity Client (input only) → UDP InputBundle
 | History buffer | 60 Hz, 32 ticks retained |
 | Max datagram | 1200 bytes |
 | Bandwidth budget | 64 KB/s/client |
-| AOI cell | 10m × 10m |
+| AOI cell | 10m x 10m |
 | AOI enter/exit radius | 20m / 24m |
 | Lag compensation window | 250ms |
 | Default port | 27020 |
-
-### Development Order (9 milestones)
-
-```
-M0: Build baseline (CMakePresets, vcpkg, GTest, empty zephyr_server)
-M1: UDP + protocol minimum loop (socket, PacketHeader, ByteReader/Writer, ping/pong)
-M2: Authoritative movement + full snapshot (fixed tick, World, InputBundle, 20Hz snapshots)
-M3: Unity Space Shooter integration (C# transport, protocol, entity views)
-M4: Prediction, reconciliation & interpolation
-M5: Delta snapshot + reliable ordered messages
-M6: AOI + bandwidth budget
-M7: Shooting + lag compensation
-M8: Headless bots, network impairment, CSV metrics, benchmark reports
-M9: Boss Room Slice (extract a second demo to prove framework generality)
-```
 
 ## Code Conventions
 
@@ -148,24 +138,26 @@ M9: Boss Room Slice (extract a second demo to prove framework generality)
 - **Constants**: `kPascalCase` — `kMaxDatagramBytes`, `kProtocolMagic`
 - **Macros**: `ZEPHYR_UPPER_CASE` — `ZEPHYR_ASSERT`
 - **Files**: `snake_case` — `udp_socket.cpp`
-- **Namespaces**: `zephyr::transport`, `zephyr::simulation`
-- Prefer `std::span<const std::byte>`, `std::byte`, fixed-width integers, `std::chrono::steady_clock`
-- Protocol: explicit Little Endian read/write functions only — never cast struct pointers to byte buffers
-- Hot-path errors return `Result<T, E>` or `bool` + output param; no exceptions in packet decoding
-- No `#pragma pack`, no raw struct `sendto()`, no assumption about host endianness
+- **Namespaces**: `zephyr::platform`, `zephyr::net`, `zephyr::simulation`
+- **Standard types**: `std::span<const std::byte>`, `std::byte`, fixed-width integers (`int32_t`, `uint16_t`), `std::chrono::steady_clock`
+- **Protocol**: explicit Little Endian read/write functions only — never cast struct pointers to byte buffers
+- **Errors**: `Result<T, E>` for fallible operations; no exceptions in hot paths
+- **Windows APIs**: `WinSock2.h` + `WS2tcpip.h`. Link `ws2_32`. Use `SOCKET`/`INVALID_SOCKET`/`SOCKET_ERROR`.
 
 ## Hard Boundaries
 
-**Never introduce by default**: Windows/Winsock/MSVC APIs, Protobuf for high-frequency Snapshot, Redis/MySQL/database persistence, full MMO distributed architecture, Unity Rigidbody/PhysX as authoritative, premature multi-threading (MVP is single-threaded poll loop), client-submitted position/health/damage/hit results.
+**Never introduce on `win-dev`**: POSIX headers (`sys/socket.h`, `netinet/in.h`, `unistd.h`, `fcntl.h`), Linux-only APIs (`epoll`, `poll`), `#ifdef _WIN32` guards in application code (use separate `*_win.cpp` files instead).
+
+**Never introduce by default**: Protobuf for high-frequency Snapshot, Redis/MySQL/database persistence, full MMO distributed architecture, Unity Rigidbody/PhysX as authoritative, premature multi-threading (MVP is single-threaded poll loop), client-submitted position/health/damage/hit results.
 
 **Performance claims require benchmark data** — never invent percentages.
 
 ## Context Switching System
 
-The `scripts/context-switcher.sh` script dynamically loads relevant `docs/context/*.md` files into the managed block below based on the current git branch and query keywords. Run it before starting a new module:
+Run `scripts/context-switcher.sh` before starting a new module to load relevant `docs/context/*.md` into the managed block below:
 
 ```bash
-./scripts/context-switcher.sh "implementing POSIX UDP ACK and RTT"
+./scripts/context-switcher.sh "implementing Windows UDP ACK and RTT"
 ./scripts/context-switcher.sh --dry-run "Delta Snapshot AOI"  # preview only
 ./scripts/context-switcher.sh --clean                          # remove managed block
 ```
@@ -177,6 +169,5 @@ The `scripts/context-switcher.sh` script dynamically loads relevant `docs/contex
 > 由 `./context-switcher.sh` 自动生成。你可以手动编辑本文件其他区域，但不要手改本块。
 
 @./docs/context/project-overview.md
-@./docs/context/linux-wsl2-dev.md
 
 <!-- ZEPHYRSYNC_CONTEXT_END -->
