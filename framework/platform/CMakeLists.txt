@@ -7,6 +7,7 @@ target_include_directories(zephyr_platform
 
 target_sources(zephyr_platform
     PRIVATE
+        socket_error_win.cpp
         socket_runtime_win.cpp
 )
 

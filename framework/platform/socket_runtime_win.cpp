@@ -9,8 +9,7 @@ common::Result<SocketRuntime, SocketError> SocketRuntime::create() noexcept {
     WSADATA wsa_data{};
     int result = ::WSAStartup(MAKEWORD(2, 2), &wsa_data);
     if (result != 0) {
-        return SocketError{result, "WSAStartup",
-                           "Failed to initialize Winsock 2.2"};
+        return SocketError::from_wsa_code(result, "WSAStartup");
     }
     SocketRuntime rt;
     rt.owns_runtime_ = true;
