@@ -7,7 +7,6 @@ target_include_directories(zephyr_net
 
 target_sources(zephyr_net
     PRIVATE
-        socket_error.h
         endpoint.h
         ack_tracker.h
         udp_socket.h

@@ -264,7 +264,7 @@ int main() {
     state.start_time = std::chrono::steady_clock::now();
 
     auto err = state.socket.create();
-    if (err != net::SocketError::None) {
+    if (err.code != 0) {
         std::cerr << "Failed to create socket\n";
         return EXIT_FAILURE;
     }
@@ -303,7 +303,7 @@ int main() {
             net::Endpoint src;
             std::size_t received = 0;
             err = state.socket.recv_from(recv_buf, src, received);
-            if (err == net::SocketError::None && received > 0) {
+            if (err.code == 0 && received > 0) {
                 process_packet(state, recv_buf, received);
             }
         }

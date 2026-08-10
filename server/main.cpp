@@ -432,14 +432,14 @@ int main() {
     ServerState state;
 
     auto err = state.socket.create();
-    if (err != net::SocketError::None) {
+    if (err.code != 0) {
         std::cerr << "Failed to create socket\n";
         return EXIT_FAILURE;
     }
 
     net::Endpoint bind_ep("0.0.0.0", 27020);
     err = state.socket.bind(bind_ep);
-    if (err != net::SocketError::None) {
+    if (err.code != 0) {
         std::cerr << "Failed to bind port 27020\n";
         return EXIT_FAILURE;
     }
@@ -466,7 +466,7 @@ int main() {
             net::Endpoint src;
             std::size_t bytes_received = 0;
             err = state.socket.recv_from(recv_buffer, src, bytes_received);
-            if (err == net::SocketError::None && bytes_received > 0) {
+            if (err.code == 0 && bytes_received > 0) {
                 process_packet(state, src, recv_buffer, bytes_received);
             }
         }

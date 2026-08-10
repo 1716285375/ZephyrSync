@@ -1,13 +1,11 @@
 #pragma once
 
-#include "framework/net/socket_error.h"
 #include "framework/net/endpoint.h"
+#include "framework/platform/native_socket.h"
+#include "framework/platform/socket_error.h"
 
-#include <sys/socket.h>
-#include <poll.h>
-#include <fcntl.h>
-#include <unistd.h>
-#include <cerrno>
+#include <WinSock2.h>
+#include <WS2tcpip.h>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -18,88 +16,99 @@ constexpr std::size_t kMaxDatagramBytes = 1200;
 
 class UdpSocket {
 public:
-    UdpSocket() : fd_(-1) {}
+    UdpSocket() = default;
 
-    ~UdpSocket() { close(); }
+    // Move-only (NativeSocket is move-only, so default-move works)
+    UdpSocket(UdpSocket&&) noexcept = default;
+    UdpSocket& operator=(UdpSocket&&) noexcept = default;
 
-    UdpSocket(const UdpSocket&) = delete;
-    UdpSocket& operator=(const UdpSocket&) = delete;
-    UdpSocket(UdpSocket&& other) noexcept : fd_(other.fd_) { other.fd_ = -1; }
-    UdpSocket& operator=(UdpSocket&& other) noexcept {
-        if (this != &other) { close(); fd_ = other.fd_; other.fd_ = -1; }
-        return *this;
-    }
-
-    SocketError create() {
-        fd_ = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-        if (fd_ < 0) return SocketError::BindFailed;
-
-        int flags = fcntl(fd_, F_GETFL, 0);
-        if (flags < 0 || fcntl(fd_, F_SETFL, flags | O_NONBLOCK) < 0) {
-            close();
-            return SocketError::BindFailed;
+    platform::SocketError create() {
+        SOCKET s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (s == INVALID_SOCKET) {
+            return platform::SocketError::from_last_error("socket");
         }
-        return SocketError::None;
-    }
 
-    SocketError bind(const Endpoint& endpoint) {
-        if (::bind(fd_, reinterpret_cast<const sockaddr*>(&endpoint.addr()),
-                   endpoint.addr_len()) < 0) {
-            return SocketError::BindFailed;
+        u_long mode = 1;
+        if (::ioctlsocket(s, FIONBIO, &mode) != 0) {
+            auto err = platform::SocketError::from_last_error("ioctlsocket");
+            ::closesocket(s);
+            return err;
         }
-        return SocketError::None;
+
+        socket_ = platform::NativeSocket(s);
+        return {};
     }
 
-    SocketError send_to(const Endpoint& dest, std::span<const std::byte> data,
-                        std::size_t& bytes_sent) {
+    platform::SocketError bind(const Endpoint& endpoint) {
+        auto addr = endpoint.to_sockaddr_in();
+        if (::bind(socket_.get(), reinterpret_cast<const sockaddr*>(&addr),
+                   sizeof(addr)) == SOCKET_ERROR) {
+            return platform::SocketError::from_last_error("bind");
+        }
+        return {};
+    }
+
+    platform::SocketError send_to(const Endpoint& dest,
+                                  std::span<const std::byte> data,
+                                  std::size_t& bytes_sent) {
         bytes_sent = 0;
-        auto n = sendto(fd_, data.data(), data.size(), 0,
-                         reinterpret_cast<const sockaddr*>(&dest.addr()),
-                         dest.addr_len());
-        if (n < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) return SocketError::WouldBlock;
-            if (errno == EINTR) return SocketError::Interrupted;
-            return SocketError::SendFailed;
+        auto addr = dest.to_sockaddr_in();
+        int n = ::sendto(socket_.get(),
+                         reinterpret_cast<const char*>(data.data()),
+                         static_cast<int>(data.size()), 0,
+                         reinterpret_cast<const sockaddr*>(&addr),
+                         sizeof(addr));
+        if (n == SOCKET_ERROR) {
+            int err_code = ::WSAGetLastError();
+            if (err_code == WSAEWOULDBLOCK) {
+                return platform::SocketError::from_wsa_code(err_code, "sendto");
+            }
+            return platform::SocketError::from_wsa_code(err_code, "sendto");
         }
         bytes_sent = static_cast<std::size_t>(n);
-        return SocketError::None;
+        return {};
     }
 
-    SocketError recv_from(std::span<std::byte> buffer, Endpoint& source,
-                          std::size_t& bytes_received) {
+    platform::SocketError recv_from(std::span<std::byte> buffer,
+                                    Endpoint& source,
+                                    std::size_t& bytes_received) {
         bytes_received = 0;
-        socklen_t addr_len = source.addr_len();
-        auto n = recvfrom(fd_, buffer.data(), buffer.size(), 0,
-                           reinterpret_cast<sockaddr*>(&source.addr()),
-                           &addr_len);
-        if (n < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) return SocketError::WouldBlock;
-            if (errno == EINTR) return SocketError::Interrupted;
-            return SocketError::ReceiveFailed;
+        sockaddr_in addr{};
+        int addr_len = sizeof(addr);
+        int n = ::recvfrom(socket_.get(),
+                           reinterpret_cast<char*>(buffer.data()),
+                           static_cast<int>(buffer.size()), 0,
+                           reinterpret_cast<sockaddr*>(&addr), &addr_len);
+        if (n == SOCKET_ERROR) {
+            int err_code = ::WSAGetLastError();
+            if (err_code == WSAEWOULDBLOCK) {
+                return platform::SocketError::from_wsa_code(err_code, "recvfrom");
+            }
+            return platform::SocketError::from_wsa_code(err_code, "recvfrom");
         }
+        source = Endpoint(addr);
         bytes_received = static_cast<std::size_t>(n);
-        return SocketError::None;
+        return {};
     }
 
     [[nodiscard]] bool poll_read(int timeout_ms) const {
-        pollfd pfd{};
-        pfd.fd = fd_;
+        WSAPOLLFD pfd{};
+        pfd.fd = socket_.get();
         pfd.events = POLLIN;
-        return ::poll(&pfd, 1, timeout_ms) > 0;
+        return ::WSAPoll(&pfd, 1, timeout_ms) > 0;
     }
 
-    void close() {
-        if (fd_ >= 0) {
-            ::close(fd_);
-            fd_ = -1;
-        }
-    }
+    void close() { socket_.close(); }
 
-    [[nodiscard]] int fd() const noexcept { return fd_; }
-    [[nodiscard]] bool is_valid() const noexcept { return fd_ >= 0; }
+    [[nodiscard]] platform::NativeSocket::Handle fd() const noexcept {
+        return socket_.get();
+    }
+    [[nodiscard]] bool is_valid() const noexcept {
+        return socket_.is_valid();
+    }
 
 private:
-    int fd_;
+    platform::NativeSocket socket_;
 };
 
 }  // namespace zephyr::net

@@ -203,7 +203,7 @@ int main(int argc, char* argv[]) {
         bot.impairment = net::NetworkImpairment(bot_cfg);
         bot.rng.seed(bot_cfg.seed);
         auto err = bot.socket.create();
-        if (err != net::SocketError::None) {
+        if (err.code != 0) {
             std::cerr << "Bot " << i << ": socket create failed\n";
             continue;
         }
@@ -265,7 +265,7 @@ int main(int argc, char* argv[]) {
                 net::Endpoint src;
                 std::size_t received = 0;
                 auto err = bot.socket.recv_from(recv_buf, src, received);
-                if (err == net::SocketError::None && received > 0) {
+                if (err.code == 0 && received > 0) {
                     bot.impairment.receive(std::span<const std::byte>(
                         recv_buf.data(), received));
                 }
