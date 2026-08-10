@@ -118,3 +118,18 @@ target_link_libraries(zephyr_tests_platform
 zephyr_configure_target(zephyr_tests_platform)
 
 add_test(NAME Platform.UdpSocket COMMAND zephyr_tests_platform)
+
+# ---- Platform I/O type tests ----
+add_executable(zephyr_tests_io_types
+    framework/test_io_types.cpp
+)
+
+target_link_libraries(zephyr_tests_io_types
+    PRIVATE
+        GTest::gtest_main
+        zephyr_platform_io
+)
+
+zephyr_configure_target(zephyr_tests_io_types)
+
+add_test(NAME Platform.IoTypes COMMAND zephyr_tests_io_types)

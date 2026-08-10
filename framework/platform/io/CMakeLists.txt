@@ -7,6 +7,10 @@ target_include_directories(zephyr_platform_io
 
 target_sources(zephyr_platform_io
     PRIVATE
+        io_operation.h
+        packet_buffer.h
+        io_context.h
+        io_completion.h
 )
 
 target_link_libraries(zephyr_platform_io
