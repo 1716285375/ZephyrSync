@@ -11,6 +11,7 @@ target_sources(zephyr_platform_io
         packet_buffer.h
         io_context.h
         io_completion.h
+        async_io_service.h
 )
 
 target_link_libraries(zephyr_platform_io

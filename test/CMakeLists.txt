@@ -133,3 +133,18 @@ target_link_libraries(zephyr_tests_io_types
 zephyr_configure_target(zephyr_tests_io_types)
 
 add_test(NAME Platform.IoTypes COMMAND zephyr_tests_io_types)
+
+# ---- Platform I/O Windows tests ----
+add_executable(zephyr_tests_iocp
+    framework/test_iocp_basic.cpp
+)
+
+target_link_libraries(zephyr_tests_iocp
+    PRIVATE
+        GTest::gtest_main
+        zephyr_platform_io_windows
+)
+
+zephyr_configure_target(zephyr_tests_iocp)
+
+add_test(NAME Platform.IocpBasic COMMAND zephyr_tests_iocp)
