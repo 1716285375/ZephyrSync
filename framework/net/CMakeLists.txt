@@ -7,18 +7,23 @@ target_include_directories(zephyr_net
 
 target_sources(zephyr_net
     PRIVATE
-        endpoint.h
         ack_tracker.h
         udp_socket.h
-        udp_socket_win.cpp
         network_impairment.h
 )
+
+# Platform-specific UDP implementation
+if(WIN32)
+    target_sources(zephyr_net PRIVATE udp_socket_win.cpp)
+    target_link_libraries(zephyr_net PUBLIC ws2_32)
+else()
+    target_sources(zephyr_net PRIVATE udp_socket_posix.cpp)
+endif()
 
 target_link_libraries(zephyr_net
     PUBLIC
         zephyr_platform_socket
         zephyr_common
-        ws2_32
 )
 
 set_target_properties(zephyr_net PROPERTIES LINKER_LANGUAGE CXX)

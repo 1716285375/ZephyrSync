@@ -2,17 +2,19 @@
 
 #include "framework/platform/socket/native_socket.h"
 
+#ifndef _WIN32
+#include <unistd.h>  // close()
+#endif
+
 namespace zephyr::platform {
 
 /// RAII owner of a NativeSocket.
 ///
-/// Wraps a raw NativeSocket and calls closesocket() on destruction.
+/// Wraps a raw NativeSocket and closes it on destruction.
 /// Move-only — copy is deleted to prevent double-close.
 ///
-/// Usage:
-///   SocketHandle handle(::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP));
-///   ::bind(handle.get(), ...);
-///   // closesocket() called automatically on scope exit
+/// Windows → closesocket()
+/// Linux   → close()
 class SocketHandle {
 public:
     SocketHandle() noexcept : handle_(kInvalidSocket) {}
@@ -20,7 +22,6 @@ public:
 
     ~SocketHandle() { close(); }
 
-    // Move-only
     SocketHandle(SocketHandle&& other) noexcept
         : handle_(other.handle_) {
         other.handle_ = kInvalidSocket;
@@ -35,8 +36,7 @@ public:
         return *this;
     }
 
-    // No copy
-    SocketHandle(const SocketHandle&) = delete;
+    SocketHandle(const SocketHandle&)            = delete;
     SocketHandle& operator=(const SocketHandle&) = delete;
 
     [[nodiscard]] NativeSocket get() const noexcept { return handle_; }
@@ -44,7 +44,7 @@ public:
         return handle_ != kInvalidSocket;
     }
 
-    /// Release ownership — caller is responsible for closesocket().
+    /// Release ownership — caller is responsible for closing.
     NativeSocket release() noexcept {
         NativeSocket h = handle_;
         handle_ = kInvalidSocket;
@@ -53,7 +53,11 @@ public:
 
     void close() {
         if (handle_ != kInvalidSocket) {
+#ifdef _WIN32
             ::closesocket(handle_);
+#else
+            ::close(handle_);
+#endif
             handle_ = kInvalidSocket;
         }
     }

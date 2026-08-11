@@ -1,5 +1,7 @@
 #include "framework/platform/socket/socket_runtime.h"
 
+#ifdef _WIN32
+
 #include <WinSock2.h>
 #include <WS2tcpip.h>
 
@@ -39,3 +41,5 @@ SocketRuntime::~SocketRuntime() {
 }
 
 }  // namespace zephyr::platform
+
+#endif  // _WIN32

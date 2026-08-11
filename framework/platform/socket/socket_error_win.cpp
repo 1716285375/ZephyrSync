@@ -1,5 +1,7 @@
 #include "framework/platform/socket/socket_error.h"
 
+#ifdef _WIN32
+
 #include <WinSock2.h>
 #include <Windows.h>
 
@@ -36,3 +38,5 @@ SocketError SocketError::from_wsa_code(int code, std::string operation) {
 }
 
 }  // namespace zephyr::platform
+
+#endif  // _WIN32
