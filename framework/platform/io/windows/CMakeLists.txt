@@ -11,6 +11,8 @@ target_sources(zephyr_platform_io_windows
         context_pool.h
         iocp_service.h
         iocp_service.cpp
+        worker_pool.h
+        worker_pool.cpp
 )
 
 target_link_libraries(zephyr_platform_io_windows

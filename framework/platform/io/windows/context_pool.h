@@ -6,14 +6,12 @@
 
 #include <cstddef>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 namespace zephyr::platform::io {
 
-/// Pre-allocated pool of OverlappedContext objects.
-///
-/// Replaces new/delete for OverlappedContext allocation.
-/// Not thread-safe — designed for single-threaded or shard-local use.
+/// Thread-safe pre-allocated pool of OverlappedContext objects.
 class ContextPool {
 public:
     explicit ContextPool(std::size_t count)
@@ -31,10 +29,10 @@ public:
     ContextPool(const ContextPool&)       = delete;
     ContextPool& operator=(const ContextPool&) = delete;
 
-    /// Borrow an OverlappedContext.  Returns error if exhausted.
     [[nodiscard]] common::Result<OverlappedContext*,
                                  platform::SocketError>
     acquire() {
+        std::lock_guard lock(mutex_);
         if (free_list_.empty()) {
             return platform::SocketError{
                 -1, "ContextPool::acquire",
@@ -46,13 +44,14 @@ public:
         return ctx;
     }
 
-    /// Return a context to the pool.
     void release(OverlappedContext* ctx) {
+        std::lock_guard lock(mutex_);
         ctx->reset();
         free_list_.push_back(ctx);
     }
 
     [[nodiscard]] std::size_t available() const noexcept {
+        std::lock_guard lock(mutex_);
         return free_list_.size();
     }
     [[nodiscard]] std::size_t total() const noexcept {
@@ -60,6 +59,7 @@ public:
     }
 
 private:
+    mutable std::mutex                           mutex_;
     std::vector<std::unique_ptr<OverlappedContext>> pool_;
     std::vector<OverlappedContext*>                 free_list_;
 };
