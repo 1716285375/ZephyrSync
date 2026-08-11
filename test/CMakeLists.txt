@@ -122,6 +122,7 @@ add_test(NAME Platform.UdpSocket COMMAND zephyr_tests_platform)
 # ---- Platform I/O type tests ----
 add_executable(zephyr_tests_io_types
     framework/test_io_types.cpp
+    framework/test_buffer_pool.cpp
 )
 
 target_link_libraries(zephyr_tests_io_types
