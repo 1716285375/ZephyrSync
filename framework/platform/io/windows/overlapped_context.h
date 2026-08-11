@@ -1,6 +1,7 @@
 #pragma once
 
 #include "framework/platform/io/io_context.h"
+#include "framework/platform/io/buffer_pool.h"
 
 #include <WinSock2.h>
 #include <WS2tcpip.h>
@@ -12,12 +13,12 @@ namespace zephyr::platform::io {
 /// Owns everything needed for one WSARecvFrom / WSASendTo operation:
 ///   - OVERLAPPED (must be the first member — CONTAINING_RECORD)
 ///   - IoContext (platform-agnostic payload)
+///   - BufferLease (pool-backed buffer, if using a pool)
 ///   - WSABUF pointing into the buffer
 ///   - sockaddr_storage for remote address
 ///
-/// Allocated on the heap when I/O is submitted.  Must survive until
+/// Allocated from ContextPool or the heap.  Must survive until
 /// IOCP returns the completion via GetQueuedCompletionStatusEx.
-/// Freed after the completion is processed.
 struct OverlappedContext {
     /// MUST be first — used with CONTAINING_RECORD to recover `this`
     /// from the lpOverlapped pointer in completion events.
@@ -26,7 +27,10 @@ struct OverlappedContext {
     /// Platform-agnostic operation description.
     IoContext io;
 
-    /// Winsock buffer descriptor pointing into io.buffer.
+    /// Pool-backed buffer lease (may be empty).
+    BufferLease lease;
+
+    /// Winsock buffer descriptor pointing into the lease's buffer.
     WSABUF wsa_buf;
 
     /// Remote address storage for recvfrom / sendto.
@@ -45,12 +49,37 @@ struct OverlappedContext {
         wsa_buf.len = 0;
     }
 
-    /// Populate WSABUF from the IoContext buffer pointer.
+    /// Populate WSABUF from the lease's buffer.
     void bind_buffer() {
-        if (io.buffer) {
+        if (lease.is_valid()) {
+            wsa_buf.buf = reinterpret_cast<char*>(lease->data());
+            wsa_buf.len = static_cast<ULONG>(lease->capacity());
+        } else if (io.buffer) {
             wsa_buf.buf = reinterpret_cast<char*>(io.buffer->data());
             wsa_buf.len = static_cast<ULONG>(io.buffer->capacity());
         }
+    }
+
+    /// Bind WSABUF for send (uses size, not capacity).
+    void bind_send_buffer() {
+        if (lease.is_valid()) {
+            wsa_buf.buf = reinterpret_cast<char*>(lease->data());
+            wsa_buf.len = static_cast<ULONG>(lease->size());
+        } else if (io.buffer) {
+            wsa_buf.buf = reinterpret_cast<char*>(io.buffer->data());
+            wsa_buf.len = static_cast<ULONG>(io.buffer->size());
+        }
+    }
+
+    /// Reset all fields for reuse (called by ContextPool on release).
+    void reset() {
+        lease = BufferLease{};
+        io = IoContext{};
+        std::memset(&overlapped, 0, sizeof(overlapped));
+        std::memset(&addr, 0, sizeof(addr));
+        wsa_buf.buf = nullptr;
+        wsa_buf.len = 0;
+        flags = 0;
     }
 
     /// Recover OverlappedContext* from the lpOverlapped field

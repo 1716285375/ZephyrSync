@@ -8,6 +8,7 @@ target_include_directories(zephyr_platform_io_windows
 target_sources(zephyr_platform_io_windows
     PRIVATE
         overlapped_context.h
+        context_pool.h
         iocp_service.h
         iocp_service.cpp
 )

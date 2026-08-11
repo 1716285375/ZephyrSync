@@ -2,6 +2,7 @@
 
 #include "framework/platform/io/io_operation.h"
 #include "framework/platform/io/packet_buffer.h"
+#include "framework/platform/io/buffer_pool.h"
 #include "framework/platform/socket/native_socket.h"
 #include "framework/platform/socket/socket_error.h"
 #include "framework/net/endpoint.h"
@@ -15,8 +16,8 @@ namespace zephyr::platform::io {
 /// This is the unified completion type that upper layers see.
 /// Both Windows IOCP and Linux epoll produce IoCompletion events.
 ///
-/// The buffer is owned by value — the I/O backend transfers
-/// ownership to the caller on completion.
+/// When a BufferPool is in use, `lease` carries the pool-owned buffer.
+/// The buffer data is available via `lease->data()` / `lease->span()`.
 struct IoCompletion {
     /// What kind of operation completed.
     IoOperation operation = IoOperation::Receive;
@@ -30,8 +31,12 @@ struct IoCompletion {
     /// Outcome.  code == 0 means success.
     platform::SocketError error;
 
-    /// The datagram data.  Ownership passes to the caller.
+    /// The datagram data (populated from lease or standalone buffer).
     PacketBuffer buffer;
+
+    /// Pool-backed lease — owns the buffer lifecycle.
+    /// When this IoCompletion is destroyed, the lease returns to the pool.
+    BufferLease lease;
 
     /// Remote endpoint (sender for recv, destination for send).
     net::Endpoint remote_endpoint;

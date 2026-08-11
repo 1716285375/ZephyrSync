@@ -9,14 +9,17 @@ namespace zephyr::platform::io {
 // Factory
 // ============================================================
 common::Result<std::unique_ptr<IocpService>, platform::SocketError>
-IocpService::create() {
+IocpService::create(const Config& cfg) {
     HANDLE h = ::CreateIoCompletionPort(INVALID_HANDLE_VALUE, nullptr, 0, 0);
     if (h == nullptr) {
         return platform::SocketError::from_last_error(
             "CreateIoCompletionPort");
     }
-    auto svc = std::unique_ptr<IocpService>(new IocpService());
-    svc->iocp_handle_ = h;
+    auto svc = std::unique_ptr<IocpService>(
+        new IocpService());  // private ctor — need friend or raw new
+    svc->iocp_handle_  = h;
+    svc->buffer_pool_  = BufferPool(cfg.buffer_count, cfg.buffer_size);
+    svc->context_pool_ = ContextPool(cfg.context_count);
     return svc;
 }
 
@@ -46,9 +49,24 @@ IocpService::register_socket(platform::NativeSocket socket) {
 // ============================================================
 common::Result<common::Success, platform::SocketError>
 IocpService::async_receive(IoContext& ctx) {
-    auto* ov = new OverlappedContext();
+    // Acquire a context from the pool
+    auto ctx_result = context_pool_.acquire();
+    if (ctx_result.is_err()) {
+        return ctx_result.error();
+    }
+    auto* ov = ctx_result.value();
+
+    // Acquire a buffer from the pool
+    auto buf_result = buffer_pool_.acquire();
+    if (buf_result.is_err()) {
+        context_pool_.release(ov);
+        return buf_result.error();
+    }
+    ov->lease = std::move(buf_result.value());
+
     ov->io = ctx;
     ov->io.operation = IoOperation::Receive;
+    ov->io.buffer = ov->lease.get();  // point to pool buffer
     ov->bind_buffer();
     ov->addr_len = sizeof(ov->addr);
     ov->flags = 0;
@@ -66,20 +84,19 @@ IocpService::async_receive(IoContext& ctx) {
         nullptr);
 
     if (rc == 0) {
-        // Completed immediately (uncommon for UDP recv, but valid)
         outstanding_.insert(ov);
         return common::Success{};
     }
 
     int err = ::WSAGetLastError();
     if (err == WSA_IO_PENDING) {
-        // Normal async path — completion will arrive via GQCSEx
         outstanding_.insert(ov);
         return common::Success{};
     }
 
-    // Hard failure — buffer / socket problem
-    delete ov;
+    // Hard failure — return resources to pools
+    ov->lease = BufferLease{};  // return buffer
+    context_pool_.release(ov);
     return platform::SocketError::from_wsa_code(err, "WSARecvFrom");
 }
 
@@ -88,15 +105,17 @@ IocpService::async_receive(IoContext& ctx) {
 // ============================================================
 common::Result<common::Success, platform::SocketError>
 IocpService::async_send(IoContext& ctx) {
-    auto* ov = new OverlappedContext();
+    auto ctx_result = context_pool_.acquire();
+    if (ctx_result.is_err()) {
+        return ctx_result.error();
+    }
+    auto* ov = ctx_result.value();
+
     ov->io = ctx;
     ov->io.operation = IoOperation::Send;
 
-    // WSABUF: use the buffer's current size (data to send), not capacity
-    if (ctx.buffer) {
-        ov->wsa_buf.buf = reinterpret_cast<char*>(ctx.buffer->data());
-        ov->wsa_buf.len = static_cast<ULONG>(ctx.buffer->size());
-    }
+    // For send, use caller-provided buffer directly
+    ov->bind_send_buffer();
 
     // Convert remote Endpoint → sockaddr_storage
     auto addr = ctx.remote.to_sockaddr_in();
@@ -108,7 +127,7 @@ IocpService::async_send(IoContext& ctx) {
         ov->io.socket,
         &ov->wsa_buf, 1,
         &bytes,
-        0,  // flags
+        0,
         reinterpret_cast<const sockaddr*>(&ov->addr),
         ov->addr_len,
         &ov->overlapped,
@@ -125,7 +144,7 @@ IocpService::async_send(IoContext& ctx) {
         return common::Success{};
     }
 
-    delete ov;
+    context_pool_.release(ov);
     return platform::SocketError::from_wsa_code(err, "WSASendTo");
 }
 
@@ -145,21 +164,20 @@ std::vector<IoCompletion> IocpService::poll(
         iocp_handle_, entries, kMaxEntries, &count, ms, FALSE);
 
     if (!ok && count == 0) {
-        return results;  // timeout or error, no completions
+        return results;
     }
 
     for (ULONG i = 0; i < count; ++i) {
         auto* ov = OverlappedContext::from_overlapped(
             entries[i].lpOverlapped);
 
-        // Query final result
         DWORD flags = 0;
         DWORD bytes = 0;
         BOOL result_ok = ::WSAGetOverlappedResult(
             ov->io.socket,
             &ov->overlapped,
             &bytes,
-            FALSE,   // don't wait — completion is already dequeued
+            FALSE,
             &flags);
 
         IoCompletion comp;
@@ -169,9 +187,20 @@ std::vector<IoCompletion> IocpService::poll(
 
         if (result_ok && bytes > 0) {
             comp.bytes_transferred = bytes;
-            comp.buffer = PacketBuffer(ov->io.buffer->capacity());
-            comp.buffer.copy_from(
-                std::span<const std::byte>(ov->io.buffer->data(), bytes));
+            if (ov->lease.is_valid()) {
+                // Pool-backed: set size on the lease's buffer
+                ov->lease->set_size(bytes);
+                // Also populate buffer view for convenience
+                comp.buffer.copy_from(
+                    std::span<const std::byte>(
+                        ov->lease->data(), bytes));
+                // Transfer lease ownership to completion
+                comp.lease = std::move(ov->lease);
+            } else if (ov->io.buffer) {
+                comp.buffer.copy_from(
+                    std::span<const std::byte>(
+                        ov->io.buffer->data(), bytes));
+            }
         } else if (!result_ok) {
             comp.error = platform::SocketError::from_wsa_code(
                 static_cast<int>(::WSAGetLastError()),
@@ -180,7 +209,6 @@ std::vector<IoCompletion> IocpService::poll(
                     : "WSASendTo complete");
         }
 
-        // Build remote endpoint from the received address
         if (ov->addr_len > 0) {
             auto* addr_in = reinterpret_cast<sockaddr_in*>(&ov->addr);
             if (addr_in->sin_family == AF_INET) {
@@ -189,7 +217,11 @@ std::vector<IoCompletion> IocpService::poll(
         }
 
         outstanding_.erase(ov);
-        delete ov;
+
+        // BufferLease destructor returns buffer, then context back to pool
+        ov->lease = BufferLease{};
+        context_pool_.release(ov);
+
         results.push_back(std::move(comp));
     }
 
@@ -200,17 +232,11 @@ std::vector<IoCompletion> IocpService::poll(
 // stop
 // ============================================================
 void IocpService::stop() {
-    // Cancel all outstanding I/O and clean up
     for (auto* ov : outstanding_) {
         ::CancelIoEx(
             reinterpret_cast<HANDLE>(ov->io.socket),
             &ov->overlapped);
-        // Do NOT delete here — the cancellation itself may produce
-        // a completion that needs to be drained first.
     }
-    // After canceling, drain remaining completions in a tight loop.
-    // For now (single-threaded), the caller is responsible for
-    // calling poll() until no more completions arrive.
 }
 
 }  // namespace zephyr::platform::io

@@ -140,6 +140,7 @@ add_executable(zephyr_tests_iocp
     framework/test_iocp_basic.cpp
     framework/test_iocp_recv.cpp
     framework/test_iocp_send.cpp
+    framework/test_iocp_pool.cpp
 )
 
 target_link_libraries(zephyr_tests_iocp
