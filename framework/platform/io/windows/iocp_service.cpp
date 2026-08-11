@@ -84,11 +84,49 @@ IocpService::async_receive(IoContext& ctx) {
 }
 
 // ============================================================
-// async_send  (stub — Batch 4)
+// async_send
 // ============================================================
 common::Result<common::Success, platform::SocketError>
-IocpService::async_send(IoContext& /*ctx*/) {
-    return platform::SocketError{};
+IocpService::async_send(IoContext& ctx) {
+    auto* ov = new OverlappedContext();
+    ov->io = ctx;
+    ov->io.operation = IoOperation::Send;
+
+    // WSABUF: use the buffer's current size (data to send), not capacity
+    if (ctx.buffer) {
+        ov->wsa_buf.buf = reinterpret_cast<char*>(ctx.buffer->data());
+        ov->wsa_buf.len = static_cast<ULONG>(ctx.buffer->size());
+    }
+
+    // Convert remote Endpoint → sockaddr_storage
+    auto addr = ctx.remote.to_sockaddr_in();
+    std::memcpy(&ov->addr, &addr, sizeof(addr));
+    ov->addr_len = sizeof(addr);
+
+    DWORD bytes = 0;
+    int rc = ::WSASendTo(
+        ov->io.socket,
+        &ov->wsa_buf, 1,
+        &bytes,
+        0,  // flags
+        reinterpret_cast<const sockaddr*>(&ov->addr),
+        ov->addr_len,
+        &ov->overlapped,
+        nullptr);
+
+    if (rc == 0) {
+        outstanding_.insert(ov);
+        return common::Success{};
+    }
+
+    int err = ::WSAGetLastError();
+    if (err == WSA_IO_PENDING) {
+        outstanding_.insert(ov);
+        return common::Success{};
+    }
+
+    delete ov;
+    return platform::SocketError::from_wsa_code(err, "WSASendTo");
 }
 
 // ============================================================
