@@ -154,3 +154,18 @@ target_link_libraries(zephyr_tests_iocp
 zephyr_configure_target(zephyr_tests_iocp)
 
 add_test(NAME Platform.IocpBasic COMMAND zephyr_tests_iocp)
+
+# ---- Session unit tests ----
+add_executable(zephyr_tests_session
+    framework/test_network_shard.cpp
+)
+
+target_link_libraries(zephyr_tests_session
+    PRIVATE
+        GTest::gtest_main
+        zephyr_session
+)
+
+zephyr_configure_target(zephyr_tests_session)
+
+add_test(NAME Session.NetworkShard COMMAND zephyr_tests_session)

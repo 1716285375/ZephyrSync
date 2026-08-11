@@ -7,11 +7,15 @@ target_include_directories(zephyr_session
 
 target_sources(zephyr_session
     PRIVATE
+        shard_id.h
+        network_shard.h
+        network_shard.cpp
 )
 
 target_link_libraries(zephyr_session
     PUBLIC
-        zephyr_net
+        zephyr_platform_io
+        zephyr_common
 )
 
 set_target_properties(zephyr_session PROPERTIES LINKER_LANGUAGE CXX)
