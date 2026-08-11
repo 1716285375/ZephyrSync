@@ -137,6 +137,7 @@ add_test(NAME Platform.IoTypes COMMAND zephyr_tests_io_types)
 # ---- Platform I/O Windows tests ----
 add_executable(zephyr_tests_iocp
     framework/test_iocp_basic.cpp
+    framework/test_iocp_recv.cpp
 )
 
 target_link_libraries(zephyr_tests_iocp

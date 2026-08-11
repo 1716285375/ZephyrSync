@@ -1,10 +1,12 @@
 #pragma once
 
 #include "framework/platform/io/async_io_service.h"
+#include "framework/platform/io/windows/overlapped_context.h"
 #include "common/base/result.h"
 
 #include <WinSock2.h>
 #include <memory>
+#include <unordered_set>
 
 namespace zephyr::platform::io {
 
@@ -40,6 +42,9 @@ public:
 private:
     IocpService() = default;
     HANDLE iocp_handle_ = nullptr;
+
+    /// Track outstanding OverlappedContexts for cleanup on stop().
+    std::unordered_set<OverlappedContext*> outstanding_;
 };
 
 }  // namespace zephyr::platform::io
