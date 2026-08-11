@@ -10,6 +10,8 @@ target_sources(zephyr_common
         result.h
         sequence_number.h
         time_types.h
+        session_id.h
+        transport_error.h
 )
 
 set_target_properties(zephyr_common PROPERTIES LINKER_LANGUAGE CXX)

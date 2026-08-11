@@ -8,6 +8,7 @@ target_include_directories(zephyr_net
 target_sources(zephyr_net
     PRIVATE
         ack_tracker.h
+        packet_metadata.h
         udp_socket.h
         network_impairment.h
 )
