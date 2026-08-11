@@ -159,6 +159,7 @@ add_test(NAME Platform.IocpBasic COMMAND zephyr_tests_iocp)
 # ---- Session unit tests ----
 add_executable(zephyr_tests_session
     framework/test_network_shard.cpp
+    framework/test_session_manager.cpp
 )
 
 target_link_libraries(zephyr_tests_session

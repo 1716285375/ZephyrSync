@@ -8,6 +8,9 @@ target_include_directories(zephyr_session
 target_sources(zephyr_session
     PRIVATE
         shard_id.h
+        session.h
+        session_manager.h
+        session_manager.cpp
         network_shard.h
         network_shard.cpp
 )
