@@ -17,6 +17,7 @@ add_test(NAME Common COMMAND zephyr_tests_common)
 # ---- Protocol unit tests ----
 add_executable(zephyr_tests_protocol
     protocol/test_byte_rw.cpp
+    protocol/test_packet_codec.cpp
 )
 
 target_link_libraries(zephyr_tests_protocol

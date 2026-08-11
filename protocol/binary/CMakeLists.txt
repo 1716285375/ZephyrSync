@@ -11,11 +11,14 @@ target_sources(zephyr_protocol
         messages.h
         byte_reader.h
         byte_writer.h
+        packet_encoder.h
+        packet_decoder.h
 )
 
 target_link_libraries(zephyr_protocol
     PUBLIC
         zephyr_common
+        zephyr_net
 )
 
 set_target_properties(zephyr_protocol PROPERTIES LINKER_LANGUAGE CXX)

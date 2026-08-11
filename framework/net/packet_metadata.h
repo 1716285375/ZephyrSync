@@ -25,6 +25,9 @@ struct PacketMetadata {
     /// Sender's current simulation tick.
     std::uint32_t sender_tick = 0;
 
+    /// Protocol-level message type (maps to MessageFrame::message_type).
+    std::uint8_t message_type = 0;
+
     /// Number of payload bytes inside this datagram.
     std::uint16_t payload_length = 0;
 };
