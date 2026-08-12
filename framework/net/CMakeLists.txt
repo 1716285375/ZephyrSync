@@ -9,6 +9,7 @@ target_sources(zephyr_net
     PRIVATE
         ack_tracker.h
         packet_metadata.h
+        packet_transport.h
         udp_socket.h
         network_impairment.h
 )
@@ -24,6 +25,8 @@ endif()
 target_link_libraries(zephyr_net
     PUBLIC
         zephyr_platform_socket
+        zephyr_session
+        zephyr_protocol
         zephyr_common
 )
 

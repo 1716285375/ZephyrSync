@@ -34,6 +34,7 @@ add_test(NAME Protocol.ByteRW COMMAND zephyr_tests_protocol)
 add_executable(zephyr_tests_net
     framework/test_ack_tracker.cpp
     common/test_transport_contracts.cpp
+    framework/test_packet_transport.cpp
 )
 
 target_link_libraries(zephyr_tests_net
