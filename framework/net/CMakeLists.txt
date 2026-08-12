@@ -8,6 +8,8 @@ target_include_directories(zephyr_net
 target_sources(zephyr_net
     PRIVATE
         ack_tracker.h
+        ack_contracts.h
+        sent_packet_tracker.h
         packet_metadata.h
         packet_transport.h
         udp_socket.h
